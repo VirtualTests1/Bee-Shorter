@@ -135,11 +135,20 @@ function drawParticles() {
 
 // Mendeteksi tombol yang ditekan
 window.addEventListener("keydown", function (event) {
+    // Prevent spacebar from scrolling the page
+    if (event.keyCode === 32) {
+        event.preventDefault();
+    }
+    
     keys[event.keyCode] = true;
-    if (event.keyCode === 32 && !bulletVisible && !isPaused && !isGameOver) {
+    
+    // Spacebar: shoot only when game is active and bullet not already visible
+    if (event.keyCode === 32 && !isPaused && !isGameOver && !bulletVisible) {
         shoot();
     }
-    if (event.keyCode === 80 && !isGameOver) { // P key for pause
+    
+    // P key: toggle pause only when game is not over
+    if (event.keyCode === 80 && !isGameOver) {
         togglePause();
     }
 });
@@ -380,7 +389,7 @@ function shootBeeBullet(bee) {
 
 // Melakukan tembakan otomatis
 function autoShoot() {
-    if (Math.random() < 0.02) {
+    if (Math.random() < 0.02 && !bulletVisible && !isPaused && !isGameOver) {
         shoot();
     }
 }
