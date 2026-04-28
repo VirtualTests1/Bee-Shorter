@@ -63,93 +63,109 @@ var isFirstVisit = true;
 
 // Particle system
 var particles = [];
+var MAX_PARTICLES = 200; // 限制最大粒子数量
 
-// Particle class
-function Particle(x, y, color, velocityX, velocityY, size, life) {
-    this.x = x;
-    this.y = y;
-    this.color = color;
-    this.velocityX = velocityX;
-    this.velocityY = velocityY;
-    this.size = size;
-    this.life = life;
-    this.maxLife = life;
+// Particle class - 使用对象字面量提高性能
+function createParticle(x, y, color, velocityX, velocityY, size, life) {
+    return {
+        x: x,
+        y: y,
+        color: color,
+        velocityX: velocityX,
+        velocityY: velocityY,
+        size: size,
+        life: life,
+        maxLife: life
+    };
 }
 
-// Update particle
-Particle.prototype.update = function() {
-    this.x += this.velocityX;
-    this.y += this.velocityY;
-    this.life--;
-    this.size *= 0.95;
-};
-
-// Draw particle
-Particle.prototype.draw = function() {
-    context.save();
-    context.globalAlpha = this.life / this.maxLife;
-    context.fillStyle = this.color;
-    context.beginPath();
-    context.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-};
-
-// Create particles
-function createParticles(x, y, color, count = 20, type = "explosion") {
+// Create particles - 优化版
+function createParticles(x, y, color, count = 15, type = "explosion") {
+    // 限制单次创建的粒子数量
+    count = Math.min(count, 30);
+    
+    // 如果粒子数量已经超过最大值，移除最早的粒子
+    if (particles.length + count > MAX_PARTICLES) {
+        particles.splice(0, particles.length + count - MAX_PARTICLES);
+    }
+    
     for (var i = 0; i < count; i++) {
         var angle = (Math.PI * 2 * i) / count;
         var speed = Math.random() * 3 + 1;
         var velocityX = Math.cos(angle) * speed;
         var velocityY = Math.sin(angle) * speed;
-        var size = Math.random() * 5 + 2;
-        var life = Math.random() * 30 + 20;
+        var size = Math.random() * 4 + 2;
+        var life = Math.random() * 25 + 15;
         
         if (type === "score") {
             velocityX = (Math.random() - 0.5) * 2;
-            velocityY = -Math.random() * 3 - 1;
-            size = Math.random() * 8 + 4;
-            life = Math.random() * 40 + 30;
+            velocityY = -Math.random() * 2 - 1;
+            size = Math.random() * 6 + 3;
+            life = Math.random() * 30 + 20;
         }
         
-        particles.push(new Particle(x, y, color, velocityX, velocityY, size, life));
+        particles.push(createParticle(x, y, color, velocityX, velocityY, size, life));
     }
 }
 
-// Update all particles
+// Update all particles - 优化版
 function updateParticles() {
     for (var i = particles.length - 1; i >= 0; i--) {
-        particles[i].update();
-        if (particles[i].life <= 0 || particles[i].size <= 0.5) {
+        var p = particles[i];
+        p.x += p.velocityX;
+        p.y += p.velocityY;
+        p.life--;
+        p.size *= 0.95;
+        
+        if (p.life <= 0 || p.size <= 0.5) {
             particles.splice(i, 1);
         }
     }
 }
 
-// Draw all particles
+// Draw all particles - 优化版，避免频繁的 save/restore
 function drawParticles() {
+    if (particles.length === 0) return;
+    
+    context.save();
     for (var i = 0; i < particles.length; i++) {
-        particles[i].draw();
+        var p = particles[i];
+        context.globalAlpha = p.life / p.maxLife;
+        context.fillStyle = p.color;
+        context.beginPath();
+        context.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        context.fill();
     }
+    context.restore();
 }
 
-// Mendeteksi tombol yang ditekan
+// Mendeteksi tombol yang ditekan - 优化版，确保即时响应
 window.addEventListener("keydown", function (event) {
-    // Prevent spacebar from scrolling the page
-    if (event.keyCode === 32) {
+    // 使用 event.key 提高可读性
+    var key = event.key;
+    var keyCode = event.keyCode;
+    
+    // 防止空格键滚动页面
+    if (keyCode === 32 || key === " ") {
         event.preventDefault();
+        event.stopPropagation();
     }
     
-    keys[event.keyCode] = true;
+    keys[keyCode] = true;
     
-    // Spacebar: shoot only when game is active and bullet not already visible
-    if (event.keyCode === 32 && !isPaused && !isGameOver && !bulletVisible) {
-        shoot();
+    // 空格键射击 - 优先处理，确保即时响应
+    if ((keyCode === 32 || key === " ") && !isPaused && !isGameOver) {
+        if (!bulletVisible) {
+            shoot();
+        }
+        return; // 优先处理射击，避免其他逻辑干扰
     }
     
-    // P key: toggle pause only when game is not over
-    if (event.keyCode === 80 && !isGameOver) {
-        togglePause();
+    // P键暂停
+    if (keyCode === 80 || key === "p" || key === "P") {
+        if (!isGameOver) {
+            togglePause();
+        }
     }
 });
 
@@ -611,17 +627,20 @@ function update() {
     autoShoot();
     movePistol();
     checkBeeCollision();
-    updateParticles();
 }
 
 // Game loop that continues even when paused (for particles)
 function gameLoop() {
-    draw();
-    updateParticles(); // Always update particles
+    // Always update particles (even when paused, for smooth animations)
+    updateParticles();
     
+    // Update game logic only when not paused and not game over
     if (!isPaused && !isGameOver) {
         update();
     }
+    
+    // Always draw
+    draw();
 }
 
 // Memulai permainan
