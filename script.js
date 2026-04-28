@@ -55,11 +55,117 @@ var beeBullet = {
 // declare keys
 var keys = {};
 
-// Mendeteksi tombol yang ditekan
+// Game state variables
+var gameInterval = null;
+var isPaused = false;
+var isGameOver = false;
+var isFirstVisit = true;
+
+// Particle system
+var particles = [];
+var MAX_PARTICLES = 200; // 限制最大粒子数量
+
+// Particle class - 使用对象字面量提高性能
+function createParticle(x, y, color, velocityX, velocityY, size, life) {
+    return {
+        x: x,
+        y: y,
+        color: color,
+        velocityX: velocityX,
+        velocityY: velocityY,
+        size: size,
+        life: life,
+        maxLife: life
+    };
+}
+
+// Create particles - 优化版
+function createParticles(x, y, color, count = 15, type = "explosion") {
+    // 限制单次创建的粒子数量
+    count = Math.min(count, 30);
+    
+    // 如果粒子数量已经超过最大值，移除最早的粒子
+    if (particles.length + count > MAX_PARTICLES) {
+        particles.splice(0, particles.length + count - MAX_PARTICLES);
+    }
+    
+    for (var i = 0; i < count; i++) {
+        var angle = (Math.PI * 2 * i) / count;
+        var speed = Math.random() * 3 + 1;
+        var velocityX = Math.cos(angle) * speed;
+        var velocityY = Math.sin(angle) * speed;
+        var size = Math.random() * 4 + 2;
+        var life = Math.random() * 25 + 15;
+        
+        if (type === "score") {
+            velocityX = (Math.random() - 0.5) * 2;
+            velocityY = -Math.random() * 2 - 1;
+            size = Math.random() * 6 + 3;
+            life = Math.random() * 30 + 20;
+        }
+        
+        particles.push(createParticle(x, y, color, velocityX, velocityY, size, life));
+    }
+}
+
+// Update all particles - 优化版
+function updateParticles() {
+    for (var i = particles.length - 1; i >= 0; i--) {
+        var p = particles[i];
+        p.x += p.velocityX;
+        p.y += p.velocityY;
+        p.life--;
+        p.size *= 0.95;
+        
+        if (p.life <= 0 || p.size <= 0.5) {
+            particles.splice(i, 1);
+        }
+    }
+}
+
+// Draw all particles - 优化版，避免频繁的 save/restore
+function drawParticles() {
+    if (particles.length === 0) return;
+    
+    context.save();
+    for (var i = 0; i < particles.length; i++) {
+        var p = particles[i];
+        context.globalAlpha = p.life / p.maxLife;
+        context.fillStyle = p.color;
+        context.beginPath();
+        context.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        context.fill();
+    }
+    context.restore();
+}
+
+// Mendeteksi tombol yang ditekan - 优化版，确保即时响应
 window.addEventListener("keydown", function (event) {
-    keys[event.keyCode] = true;
-    if (event.keyCode === 32 && !bulletVisible) {
-        shoot();
+    // 使用 event.key 提高可读性
+    var key = event.key;
+    var keyCode = event.keyCode;
+    
+    // 防止空格键滚动页面
+    if (keyCode === 32 || key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    
+    keys[keyCode] = true;
+    
+    // 空格键射击 - 优先处理，确保即时响应
+    if ((keyCode === 32 || key === " ") && !isPaused && !isGameOver) {
+        if (!bulletVisible) {
+            shoot();
+        }
+        return; // 优先处理射击，避免其他逻辑干扰
+    }
+    
+    // P键暂停
+    if (keyCode === 80 || key === "p" || key === "P") {
+        if (!isGameOver) {
+            togglePause();
+        }
     }
 });
 
@@ -203,12 +309,16 @@ function checkCollision() {
                     beeShielded = false;
                 }
                 beeScore += 100;
+                // Particle effect for shield hit
+                createParticles(bee.x + bee.size / 2, bee.y + bee.size / 2, "#FFD700", 15, "score");
             } else if (!beeShielded) {
                 var backgroundSound = document.getElementById("shootSound");
                 backgroundSound.currentTime = 0;
                 backgroundSound.play();
                 beeScore += 100;
                 bees.splice(i, 1);
+                // Particle effect for bee hit
+                createParticles(bee.x + bee.size / 2, bee.y + bee.size / 2, "#FF6347", 25, "explosion");
             }
             bulletVisible = false;
             resetBullet();
@@ -233,12 +343,18 @@ function checkCollision() {
 function updateLevel() {
     if (beeScore >= 200 && beeLevel === 1) {
         beeLevel = 2;
+        // Particle effect for level up
+        createParticles(canvas.width / 2, canvas.height / 2, "#00FF00", 40, "score");
     } else if (beeScore >= 400 && beeLevel === 2) {
         beeLevel = 3;
         beeShielded = true;
         shieldCount = 2; // Set jumlah shieldCount menjadi 2
+        // Particle effect for level up
+        createParticles(canvas.width / 2, canvas.height / 2, "#00FF00", 40, "score");
     } else if (beeScore >= 600 && beeLevel === 3) {
         beeLevel = 4;
+        // Particle effect for level up
+        createParticles(canvas.width / 2, canvas.height / 2, "#00FF00", 40, "score");
     } else if (bees.length === 0 && beeLevel === 4) {
         clearInterval(gameInterval);
         drawGameWin();
@@ -289,7 +405,7 @@ function shootBeeBullet(bee) {
 
 // Melakukan tembakan otomatis
 function autoShoot() {
-    if (Math.random() < 0.02) {
+    if (Math.random() < 0.02 && !bulletVisible && !isPaused && !isGameOver) {
         shoot();
     }
 }
@@ -320,8 +436,82 @@ function movePistol() {
     }
 }
 
+// Pause/Resume functions
+function togglePause() {
+    if (isGameOver) return;
+    
+    isPaused = !isPaused;
+    var pauseButton = document.getElementById("pauseButton");
+    var pauseMenu = document.getElementById("pauseMenu");
+    
+    if (isPaused) {
+        pauseButton.textContent = "Resume";
+        pauseMenu.classList.remove("hidden");
+        // Pause background sound
+        var backgroundSound = document.getElementById("backgroundSound");
+        backgroundSound.pause();
+    } else {
+        pauseButton.textContent = "Pause";
+        pauseMenu.classList.add("hidden");
+        // Resume background sound
+        var backgroundSound = document.getElementById("backgroundSound");
+        backgroundSound.play();
+    }
+}
+
+// Leaderboard functions
+function getLeaderboard() {
+    var leaderboard = localStorage.getItem("beeShooterLeaderboard");
+    return leaderboard ? JSON.parse(leaderboard) : [];
+}
+
+function saveLeaderboard(leaderboard) {
+    localStorage.setItem("beeShooterLeaderboard", JSON.stringify(leaderboard));
+}
+
+function addScoreToLeaderboard(name, score) {
+    var leaderboard = getLeaderboard();
+    leaderboard.push({ name: name, score: score });
+    leaderboard.sort(function(a, b) { return b.score - a.score; });
+    leaderboard = leaderboard.slice(0, 5);
+    saveLeaderboard(leaderboard);
+    return leaderboard;
+}
+
+function displayLeaderboard(containerId, showFull = false) {
+    var leaderboard = getLeaderboard();
+    var listElement = document.getElementById(containerId);
+    
+    if (listElement) {
+        listElement.innerHTML = "";
+        
+        if (leaderboard.length === 0) {
+            var emptyItem = document.createElement("li");
+            emptyItem.textContent = "No scores yet";
+            emptyItem.className = "text-gray-400";
+            listElement.appendChild(emptyItem);
+        } else {
+            for (var i = 0; i < leaderboard.length; i++) {
+                var entry = leaderboard[i];
+                var listItem = document.createElement("li");
+                listItem.className = "mb-1";
+                
+                var rankText = "";
+                if (i === 0) rankText = "🥇 ";
+                else if (i === 1) rankText = "🥈 ";
+                else if (i === 2) rankText = "🥉 ";
+                else rankText = (i + 1) + ". ";
+                
+                listItem.textContent = rankText + entry.name + ": " + entry.score;
+                listElement.appendChild(listItem);
+            }
+        }
+    }
+}
+
 // Menggambar pesan akhir
 function drawGameOver() {
+    isGameOver = true;
     context.fillStyle = "black";
     context.font = "40px Arial";
     context.fillText("Game Over", canvas.width / 2 - 100, canvas.height / 2);
@@ -330,10 +520,17 @@ function drawGameOver() {
     gameOverSound.play();
     var backgroundSound = document.getElementById("backgroundSound");
     backgroundSound.pause();
+    
+    // Particle effect for game over
+    createParticles(canvas.width / 2, canvas.height / 2, "#FF0000", 50, "explosion");
+    
+    // Show game over leaderboard
+    showGameOverLeaderboard(false);
 }
 
 // Menggambar pesan kemenangan
 function drawGameWin() {
+    isGameOver = true;
     context.fillStyle = "black";
     context.font = "40px Arial";
     context.fillText("You Win!", canvas.width / 2 - 80, canvas.height / 2);
@@ -342,6 +539,38 @@ function drawGameWin() {
     winSound.play();
     var backgroundSound = document.getElementById("backgroundSound");
     backgroundSound.pause();
+    
+    // Particle effect for win
+    createParticles(canvas.width / 2, canvas.height / 2, "#FFD700", 60, "explosion");
+    
+    // Show game over leaderboard
+    showGameOverLeaderboard(true);
+}
+
+function showGameOverLeaderboard(isWin) {
+    var gameOverLeaderboard = document.getElementById("gameOverLeaderboard");
+    var gameOverTitle = document.getElementById("gameOverTitle");
+    var finalScore = document.getElementById("finalScore");
+    var nameInputContainer = document.getElementById("nameInputContainer");
+    var pauseButton = document.getElementById("pauseButton");
+    var leaderboard = document.getElementById("leaderboard");
+    
+    gameOverLeaderboard.classList.remove("hidden");
+    gameOverTitle.textContent = isWin ? "You Win!" : "Game Over";
+    finalScore.textContent = "Your Score: " + beeScore;
+    
+    // Show name input if score is high enough
+    var currentLeaderboard = getLeaderboard();
+    if (currentLeaderboard.length < 5 || beeScore > currentLeaderboard[currentLeaderboard.length - 1].score) {
+        nameInputContainer.classList.remove("hidden");
+    }
+    
+    // Display final leaderboard
+    displayLeaderboard("finalLeaderboardList", true);
+    
+    // Hide pause button and in-game leaderboard
+    pauseButton.classList.add("hidden");
+    leaderboard.classList.add("hidden");
 }
 
 // Menghentikan permainan
@@ -382,10 +611,13 @@ function draw() {
     drawBullet();
     drawBeeBullet();
     drawScore();
+    drawParticles();
 }
 
 // Mengupdate posisi objek
 function update() {
+    if (isPaused) return;
+    
     updateBeePosition();
     checkCollision();
     updateLevel();
@@ -397,18 +629,47 @@ function update() {
     checkBeeCollision();
 }
 
+// Game loop that continues even when paused (for particles)
+function gameLoop() {
+    // Always update particles (even when paused, for smooth animations)
+    updateParticles();
+    
+    // Update game logic only when not paused and not game over
+    if (!isPaused && !isGameOver) {
+        update();
+    }
+    
+    // Always draw
+    draw();
+}
+
 // Memulai permainan
 function startGame() {
     document.getElementById("startButton").classList.add("hidden");
     document.getElementById("tryAgainButton").classList.add("hidden");
+    document.getElementById("gameGuide").classList.add("hidden");
+    
+    // Show pause button and leaderboard
+    document.getElementById("pauseButton").classList.remove("hidden");
+    document.getElementById("leaderboard").classList.remove("hidden");
+    displayLeaderboard("leaderboardList");
+    
     var backgroundSound = document.getElementById("backgroundSound");
     backgroundSound.currentTime = 0;
     backgroundSound.play();
     createBees();
-    gameInterval = setInterval(function () {
-        draw();
-        update();
-    }, 10);
+    
+    // Use requestAnimationFrame for smoother animation
+    isGameOver = false;
+    isPaused = false;
+    
+    function animate() {
+        if (!isGameOver) {
+            gameLoop();
+            requestAnimationFrame(animate);
+        }
+    }
+    animate();
 }
 
 // Mencoba lagi
@@ -422,13 +683,64 @@ window.addEventListener("resize", function () {
 });
 
 // Memulai permainan saat tombol Start diklik
-document.getElementById("startButton").addEventListener("click", startGame);
+document.getElementById("startButton").addEventListener("click", function() {
+    // Check if first visit
+    if (localStorage.getItem("beeShooterFirstVisit") === null) {
+        document.getElementById("gameGuide").classList.remove("hidden");
+        document.getElementById("startButton").classList.add("hidden");
+        localStorage.setItem("beeShooterFirstVisit", "false");
+    } else {
+        startGame();
+    }
+});
+
+// Start game from guide
+document.getElementById("startGuideButton").addEventListener("click", startGame);
 
 // Mencoba lagi saat tombol Try Again diklik
 document.getElementById("tryAgainButton").addEventListener("click", tryAgain);
+
+// Pause button
+document.getElementById("pauseButton").addEventListener("click", togglePause);
+
+// Resume button
+document.getElementById("resumeButton").addEventListener("click", togglePause);
+
+// Restart button
+document.getElementById("restartButton").addEventListener("click", tryAgain);
+
+// Save score button
+document.getElementById("saveScoreButton").addEventListener("click", function() {
+    var playerNameInput = document.getElementById("playerName");
+    var name = playerNameInput.value.trim() || "Player";
+    
+    addScoreToLeaderboard(name, beeScore);
+    displayLeaderboard("finalLeaderboardList", true);
+    
+    // Hide name input
+    document.getElementById("nameInputContainer").classList.add("hidden");
+});
+
+// Play again button
+document.getElementById("playAgainButton").addEventListener("click", tryAgain);
+
+// Also allow Enter key to save score
+document.getElementById("playerName").addEventListener("keypress", function(e) {
+    if (e.key === "Enter") {
+        document.getElementById("saveScoreButton").click();
+    }
+});
 
 // Menggambar pesan awal
 context.fillStyle = "black";
 context.font = "40px Arial";
 context.fillText("Bee Shooter", canvas.width / 2 - 120, canvas.height / 2 - 40);
-document.getElementById("startButton").classList.remove("hidden");
+
+// Check if first visit
+if (localStorage.getItem("beeShooterFirstVisit") === null) {
+    // First visit - show start button which will show guide
+    document.getElementById("startButton").classList.remove("hidden");
+} else {
+    // Not first visit - just show start button
+    document.getElementById("startButton").classList.remove("hidden");
+}
