@@ -41,8 +41,60 @@
             <audio id="gameOverSound" src="assets/gameover.mp3"></audio>
 
             <!-- create canvas -->
-            <div class="transparent-canvas">
+            <div class="transparent-canvas relative">
                 <canvas id="gameCanvas" width="800" height="600"></canvas>
+                
+                <!-- Pause Button -->
+                <button id="pauseButton" class="absolute top-4 right-4 bg-red-500 hover:bg-red-700 text-white font-bold py-2 px-4 rounded hidden">Pause</button>
+                
+                <!-- Leaderboard -->
+                <div id="leaderboard" class="absolute top-4 left-4 bg-black bg-opacity-70 text-white p-3 rounded-lg hidden">
+                    <h3 class="text-lg font-bold mb-2">Top 5</h3>
+                    <ul id="leaderboardList" class="text-sm"></ul>
+                </div>
+                
+                <!-- Game Guide -->
+                <div id="gameGuide" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-80 text-white p-8 rounded-lg hidden">
+                    <div class="text-center">
+                        <h2 class="text-3xl font-bold mb-6">How to Play</h2>
+                        <p class="text-xl mb-4">← → Move left/right</p>
+                        <p class="text-xl mb-4">Spacebar Shoot</p>
+                        <p class="text-xl mb-6">Destroy all bees to win!</p>
+                        <button id="startGuideButton" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-xl">Start Game</button>
+                    </div>
+                </div>
+                
+                <!-- Pause Menu -->
+                <div id="pauseMenu" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-80 text-white p-8 rounded-lg hidden">
+                    <div class="text-center">
+                        <h2 class="text-3xl font-bold mb-6">Game Paused</h2>
+                        <button id="resumeButton" class="bg-green-500 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg text-xl mr-4">Resume</button>
+                        <button id="restartButton" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-xl">Restart</button>
+                    </div>
+                </div>
+                
+                <!-- Game Over Leaderboard -->
+                <div id="gameOverLeaderboard" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-80 text-white p-8 rounded-lg hidden">
+                    <div class="text-center">
+                        <h2 id="gameOverTitle" class="text-3xl font-bold mb-4">Game Over</h2>
+                        <p id="finalScore" class="text-2xl mb-6">Your Score: 0</p>
+                        
+                        <!-- Name Input -->
+                        <div id="nameInputContainer" class="mb-6 hidden">
+                            <p class="text-xl mb-2">Enter your name:</p>
+                            <input type="text" id="playerName" class="text-black p-2 rounded w-64 text-center" maxlength="10" placeholder="Your Name">
+                            <button id="saveScoreButton" class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded ml-2">Save</button>
+                        </div>
+                        
+                        <!-- Leaderboard Display -->
+                        <div id="finalLeaderboard" class="mb-6">
+                            <h3 class="text-xl font-bold mb-2">Top 5</h3>
+                            <ul id="finalLeaderboardList" class="text-lg"></ul>
+                        </div>
+                        
+                        <button id="playAgainButton" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-xl">Play Again</button>
+                    </div>
+                </div>
             </div>
         
             <!-- Create newline -->
